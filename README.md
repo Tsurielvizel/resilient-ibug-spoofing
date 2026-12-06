@@ -9,7 +9,7 @@
 <p align="center">
   <img src="docs/figures/simulation_trap_anim.gif" alt="Resilient I-Bug Navigation under Intermittent Signal Spoofing" width="600" />
   <br />
-  <em>Live side-by-side simulation: Standard Naive I-Bug (blue) gets deflected and trapped by the intermittent spoofer, while Cautious I-Bug (orange) detects the spoofing burst via our kinematics-based anomaly filter and reaches the target reliably.</em>
+  <em>Live side-by-side simulation (green star: intermittent spoofer, red star: target): <strong>Naive</strong> (blue) gets deflected and trapped by hit-threshold poisoning; <strong>Inertial</strong> (green) also enters an infinite boundary-following loop due to topological phase-locking (resonance); while <strong>Cautious</strong> (orange) detects the spoofing bursts via our kinematics-based anomaly filter, pauses, and reliably reaches the target.</em>
 </p>
 
 ---
@@ -68,6 +68,8 @@ Evaluated across $1,000,000$ procedurally generated random obstacle mazes in pai
 
 <p align="center">
   <img src="docs/figures/sensitivity_analysis.png" alt="Multi-Scenario Sensitivity Analysis" width="900" />
+  <br />
+  <em>Sensitivity across adversary duty cycles and spoofing powers: (a) Cautious maintains 100% success while Naive degrades sharply; (b) Cautious empirical step count closely tracks the Theorem 1 upper bound while Inertial achieves faster completion when not phase-locked; (c) Both proposed defenses are invariant to spoofing power α<sub>e</sub>.</em>
 </p>
 
 ---
