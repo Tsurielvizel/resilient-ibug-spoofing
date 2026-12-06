@@ -103,5 +103,22 @@ run_batch_simulations(1000) # Evaluates 1,000 paired environments
 ---
 
 ## 5. Citation & Acknowledgments
-If you use this benchmark, simulator, or defense algorithm in your research, please cite our technical paper located in `docs/draft_robust_ibug_short_cscml.pdf`.
+If you use this benchmark, simulator, or defense algorithm in your research, please cite our technical paper located in `docs/draft_robust_ibug_short_cscml.pdf`:
+
+```bibtex
+@misc{vizel2026ibug,
+  title  = {Adversarially Robust Intensity-based Navigation},
+  author = {Vizel, Tsuriel and Guez, Avraham and Zhitnikov, Andrey},
+  year   = {2026},
+  note   = {Faculty of Computer Science, Technion -- Israel Institute of Technology}
+}
+```
+
+This work builds upon the classical I-Bug navigation framework introduced by Taylor and LaValle (2009, 2014).
+
+---
+
+## 6. License
+The simulation source code in `src/` is released under the [MIT License](LICENSE).  
+The manuscripts and figures in `docs/` are copyright © 2026 Tsuriel Vizel, Avraham Guez, and Andrey Zhitnikov (all rights reserved for publication preprints).
 
