@@ -39,13 +39,17 @@ Without requiring hardware changes, odometry, or absolute GPS coordinates, we in
 │   ├── Viewer.jl                 # Interactive GLMakie visualization and simulation replay navigator
 │   ├── main.jl                   # Primary executable entry-point
 │   ├── benign_baseline.jl        # Verification of no-attack equivalence and theoretical step bounds
-│   └── graph.py                  # Statistical analysis and figure generation
+│   ├── sensitivity_study.jl      # Multi-scenario duty-cycle and spoofing-power ablation study
+│   ├── graph.py                  # Statistical analysis and figure generation
+│   └── plot_sensitivity.py       # Publication plot generator for sensitivity_analysis.png
 ├── docs/                         # Manuscripts, technical reports, and visual demonstrations
 │   ├── draft_robust_ibug_short_cscml.pdf          # 3-page English conference paper (CSCML format)
+│   ├── draft_robust_ibug_short_cscml.tex          # LaTeX source for the 3-page CSCML paper
 │   ├── draft of Adversery tower I-Bug.pdf         # Comprehensive academic technical manuscript
 │   ├── draft_robust_ibug_short_accessible_en.pdf  # Illustrated edition with notation glossary and diagrams
 │   ├── accessible_paper_online_en.html            # Standalone interactive web edition with animations
 │   └── figures/                                   # High-resolution publication plots and simulation animations
+├── LICENSE                       # MIT License for source code
 └── .gitignore                    # Git tracking rules
 ```
 

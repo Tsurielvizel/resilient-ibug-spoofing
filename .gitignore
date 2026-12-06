@@ -1,7 +1,8 @@
-# Ignore large simulation data and archives
+# Ignore large simulation data, videos, and archives
 *.csv
 *.pptx
 *.ppt
+*.mp4
 *.7z
 *.zip
 
@@ -14,10 +15,12 @@ final files/
 projectB21_8/
 ‏‏final raw files/
 
-# Ignore loose legacy root files
+# Ignore loose legacy root files and personal notes
 TayLav09.pdf
+TayLav14.pdf
 draft of Adversery tower I-Bug (1) andrey's nptes.pdf
 intensity_bug11.jl
+docs/CSCML_QA_and_Speaking_Guide.md
 
 # Ignore LaTeX compilation and temporary artifacts
 *.aux
