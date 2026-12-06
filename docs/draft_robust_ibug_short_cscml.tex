@@ -1,0 +1,205 @@
+\documentclass[10pt, a4paper, twocolumn]{article}
+
+\usepackage{amsmath, amsthm, amssymb}
+\usepackage[top=0.72in, bottom=0.75in, left=0.65in, right=0.65in, columnsep=0.25in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{caption}
+
+\captionsetup{font=footnotesize, labelfont=bf, skip=3pt}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{remark}{Remark}
+
+\title{\vspace{-1.0em}\Large\textbf{Adversarially Robust Intensity-based Navigation}}
+
+\author{
+  \textbf{Tsuriel Vizel} \quad \textbf{Avraham Guez} \quad \textbf{Andrey Zhitnikov} \\
+  \small Technion -- Israel Institute of Technology \\
+  \vspace{-1.0em}
+}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+Minimalist autonomous robots operating in GPS-denied environments rely on local sensor feedback rather than global coordinates or odometry. The I-Bug algorithm achieves provable target convergence using only a contact sensor and a scalar signal-intensity sensor. However, in noncoherent sensing settings where a receiver observes additive contributions from multiple emitters, intensity-based navigation is acutely vulnerable to intermittent adversarial spoofing: a malicious transmitter warps the free-space intensity gradient and injects false maxima along obstacle boundaries, trapping standard I-Bug agents in perpetual loops. We introduce a kinematics-based temporal anomaly filter and two counter-strategies—a \textit{Cautious} strategy that conditionally preserves the convergence guarantee of benign I-Bug, and a low-latency \textit{Inertial} heuristic—requiring zero additional hardware. We prove that under intermittent step-spoofing, the Cautious strategy preserves the exact active-state trajectory of any converging benign I-Bug execution, whereas freezing memory alone while continuing open-loop boundary motion cannot guarantee universal convergence due to topological phase-locking (resonance). Across $1,000,000$ paired randomized 2D obstacle environments, the unmodified Naive I-Bug baseline succeeds in only $54.68\% \pm 0.10\%$ of runs, the Inertial heuristic achieves $99.61\% \pm 0.01\%$ success while reducing mean completion steps by $20.5\%$, and the Cautious strategy achieves a $100.00\%$ observed success rate ($95\%$ CI: $[99.9996\%, 100.00\%]$), matching the no-attack I-Bug reference.
+\end{abstract}
+
+\section{Introduction and Setup}
+Classical Bug algorithms navigate unknown planar environments using limited local sensing \cite{lumelsky1987path, kamon1998tangentbug}, while the I-Bug algorithm of Taylor and LaValle \cite{taylor2009ibug, taylor2014intensity} replaces coordinate and range measurements with scalar signal intensity from a target tower. Following \cite{taylor2009ibug}, a robot of radius $r > 0$ navigates a bounded planar environment $E \subset \mathbb{R}^2$ (workspace closure minus unknown piecewise-analytic obstacles $O \in \mathcal{O}$ with boundary $\partial E$) from $p_0 \in E$ to an unknown target tower $p_t \in E$, succeeding once $d = \|p - p_t\|_2 < R_{\text{reach}}$.
+
+In benign conditions, the tower emits a radially symmetric signal $m \in M_s \subset M$ decaying as $m(p - p_t) = 1/d$ (our analysis extends to any strictly decreasing radial field $\phi(d)$ in $M_s$ \cite{taylor2009ibug, taylor2014intensity}). Without coordinates or odometry, the robot uses \textbf{only two physical sensors} \cite{taylor2014intensity}: a binary contact sensor $h_t \in \{0, 1\}$ detecting $\partial E$, and a scalar intensity sensor $h_i(p, t) = S(p, t)$ (with $S(p,t) = m(p-p_t)$ when benign), from which it synthesizes a binary gradient-alignment sensor $h_a \in \{0, 1\}$ ($h_a = 1$ when heading $\theta_k$ aligns with the local signal-gradient direction) via local probing \cite{taylor2009ibug, taylor2014intensity}. At discrete steps $k \in \mathbb{N}_0$ ($t_k = k\Delta t$, speed $v_{\max} > 0$, step $\Delta s = v_{\max}\Delta t$, pose $(p_k, \theta_k) \in E \times [0, 2\pi)$), I-Bug executes three motion primitives \cite{taylor2009ibug}:
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item $u_{\text{ori}}$ (\textbf{Orient}): Aligns $\theta_k$ with the local gradient direction $\operatorname{atan2}(\partial_y S, \partial_x S) \pmod{2\pi}$ (achieving $h_a = 1$) via four-point central finite differences of $h_i$ within one step \cite{taylor2014intensity}.
+    \item $u_{\text{fwd}}$ (\textbf{Move Forward}): Steps by $\Delta s$ along $\theta_k$ in \texttt{MoveToTower}. Upon obstacle contact ($h_t = 1$), it stores the hit intensity $i_H \leftarrow \max(S(p_k, t_k), i_H)$ (initialized to $0$), turns right by $\pi/2$, and enters \texttt{FollowObstacle}.
+    \item $u_{\text{fol}}$ (\textbf{Follow Boundary}): Follows $\partial O$ counterclockwise keeping the wall on its left ($h_t = 1$) while tracking the boundary peak $i_{\text{max}}$ (initialized to $S(p_k, t_k)$ at contact). Once $i_{\text{max}} > i_H + \epsilon$ ($\epsilon > 0$) followed by a drop $S(p_k, t_k) < i_{\text{max}} - \epsilon$, it sets $i_H \leftarrow i_{\text{max}}$, applies $u_{\text{ori}}$, and returns to \texttt{MoveToTower}.
+\end{enumerate}
+
+\noindent\textbf{Adversarial Additive Received Signal Strength (RSS) Model.}
+In contested environments, an adversary may broadcast intermittent spoofing signals to disrupt guidance \cite{kerns2014unmanned, psiaki2016gnss}. Consider a malicious tower at an unknown location $p_e \in E$ with strength $\alpha_e > 0$ and on/off switching state $u(t) \in \{0, 1\}$. Under incoherent additive RSS superposition, the intensity sensor $h_i$ observes:
+\begin{equation}
+    S(p, t) = m(p - p_t) + u(t)\,\frac{\alpha_e}{\|p - p_e\|_2}.
+    \label{eq:superposition}
+\end{equation}
+When active ($u(t) = 1$), the spoofing signal corrupts both the intensity reading $S(p, t)$ and the gradient direction sensed by $h_a$:
+\begin{equation}
+    \nabla_p S(p, t) = \nabla_p m(p - p_t) - u(t)\,\alpha_e \frac{p - p_e}{\|p - p_e\|_2^3},
+    \label{eq:corrupted_grad}
+\end{equation}
+where $\nabla_p m(p - p_t) = -(p - p_t)/\|p - p_t\|_2^3$ for $m(p - p_t) = 1/d$. Thus, an unprotected robot is deflected off course during $u_{\text{ori}}$ and—more critically—records an artificially inflated hit intensity $i_H$ when contacting an obstacle $O$ while $u(t) = 1$. If this poisoned threshold satisfies $i_H + \epsilon \ge \max_{p \in \partial O} m(p - p_t)$, then once $u(t)$ returns to $0$, the boundary-leaving condition $i_{\max} > i_H + \epsilon$ of $u_{\text{fol}}$ can never be satisfied along $\partial O$; consequently, the robot never exits \texttt{FollowObstacle} and orbits $\partial O$ indefinitely.
+
+\section{Kinematics-Based Anomaly Filter and Defense Strategies}
+Motivated by physics-informed attack detection \cite{giraldo2018survey} and abrupt-change detection \cite{basseville1993detection}, we defend the robot without additional hardware by exploiting time-scale separation: electronic sensor sampling (interval $\delta t \ll \Delta t$, with maximum robot displacement $\delta s = v_{\max}\delta t \ll R_{\text{reach}}$) is orders of magnitude faster than mechanical motion.
+
+\begin{assumption}[Kinematic Bound vs.\ Switching Jumps]
+\label{assump:discontinuity}
+While the adversary is inactive ($u \equiv 0$), the natural intensity change over a sampling displacement $\delta s$ from clean reference intensity $I_{\text{ref}} = 1/d$ cannot exceed the radial kinematic bound:
+\begin{equation}
+    \Delta I_{\max}(I_{\text{ref}}) = \frac{\delta s}{d(d - \delta s)} = \frac{\delta s\, I_{\text{ref}}^2}{1 - \delta s\, I_{\text{ref}}}.
+    \label{eq:lipschitz}
+\end{equation}
+Conversely, starting from an initially inactive state $u(t_0) = 0$, the adversary switches $u(t) \in \{0, 1\}$ such that each active burst lasts at most $T_{\text{on}} \ge 1$ steps, each inactive interval lasts at least $T_{\text{off}} > N_{\text{confirm}}$ steps (for confirmation window $N_{\text{confirm}} \ge 1$), and every on/off switch produces an intensity jump strictly exceeding $\eta_{\text{spike}}\Delta I_{\max}$ across the navigable workspace (for safety multiplier $\eta_{\text{spike}} > 1$).
+\end{assumption}
+
+\noindent\textbf{Temporal Anomaly Filter.}
+At the start of step $k$ (before moving), the filter compares the pre-step reading $I_k^- = S(p_{k-1}, t_k)$ against the previous post-step reading $I_{k-1}^+ = S(p_{k-1}, t_{k-1})$ at the same position $p_{k-1}$. With temporal difference $\Delta I_k = I_k^- - I_{k-1}^+$, upward \textit{spikes} ($0 \to 1$) and downward \textit{drops} ($1 \to 0$) are detected via:
+\begin{align}
+    \mathcal{A}_{\text{spike}} &\iff \Delta I_k > \eta_{\text{spike}}\,\Delta I_{\max}(I_{k-1}^+), \label{eq:spike} \\
+    \mathcal{A}_{\text{drop}} &\iff (-\Delta I_k > 0.15\, I_{k-1}^+) \;\lor \nonumber\\
+    &\qquad\quad (-\Delta I_k > \eta_{\text{drop}}\,\Delta I_{\max}(I_k^-)), \label{eq:drop}
+\end{align}
+with multipliers $\eta_{\text{spike}} = 2.0$ and $\eta_{\text{drop}} = 1.2$ (the $15\%$ relative drop is an extra heuristic safeguard). During normal uncorrupted steps, the robot also records the highest clean intensity observed so far, $i_{\text{mem}} \leftarrow \max(i_{\text{mem}}, S(p_k, t_k))$ (initialized to $S(p_0, t_0)$). Algorithm~1 summarizes our resilient control loop across the three strategies (\textbf{Naive}, which bypasses the filter; \textbf{Cautious}, which freezes pose and memory in \texttt{Paused} mode; and \textbf{Inertial}, which continues open-loop motion in \texttt{InertialMode} using $i_{\text{mem}}$ as a clean fallback if an obstacle is contacted while spoofed).
+
+\begin{table}[t!]
+\vspace{-0.2em}
+\centering
+\footnotesize
+\begin{tabular}{@{}p{0.98\linewidth}@{}}
+\toprule
+\textbf{Algorithm 1:} Resilient I-Bug Plans (Following Taylor \& LaValle \cite{taylor2009ibug}) \\ \midrule
+\textbf{Base I-Bug Plan (Clean Signal, $u=0$; updates $i_{\text{mem}} \leftarrow \max(i_{\text{mem}}, h_i)$):} \\
+1) Let $i_L = h_i(p,t)$. \quad 2) Apply $u_{\text{ori}}$ and then $u_{\text{fwd}}$ (step toward $\nabla S$). \\
+3) If tower is reached ($d < R_{\text{reach}}$), then \textbf{terminate}. \\
+4) If $i_L \neq h_i(p,t)$ and obstacle hit ($h_t = 1$), let $i_H = \max(h_i(p,t), i_H)$. \\
+5) If $h_t = 0$ (in free space), go to Step 1. \\
+6) Apply $u_{\text{fol}}$ (follow $\partial O$ to next local boundary peak $i_{\text{max}}$). \\
+7) If $i_{\text{max}} > i_H + \epsilon$, let $i_H = i_{\text{max}}$ and go to Step 1; \textbf{else} go to Step 6. \\ \midrule
+\textbf{Defense Response When Anomaly Filter Triggers ($\mathcal{A}_{\text{spike}}$ to $\mathcal{A}_{\text{drop}}$):} \\
+$\bullet$ \textbf{Naive \cite{taylor2009ibug}:} Ignores $\mathcal{A}_{\text{spike}}$; runs Steps 1--7 on spoofed $h_i$ (poisons $i_H$). \\
+$\bullet$ \textbf{Cautious (State-Freezing):} On $\mathcal{A}_{\text{spike}}$, \textbf{pause} at the current step (1--7) and freeze pose $(p,\theta)$ and memory $(i_L, i_H, i_{\text{max}}, i_{\text{mem}})$. On $\mathcal{A}_{\text{drop}}$, wait $N_{\text{confirm}}$ clean steps, then \textbf{resume} the paused step. \\
+$\bullet$ \textbf{Inertial (Open-Loop):} On $\mathcal{A}_{\text{spike}}$, freeze memory and modify Steps 2, 4, 7: in Step 2, skip $u_{\text{ori}}$ and apply $u_{\text{fwd}}$ straight along $\theta_{\text{frozen}}$; in Step 4 (obstacle hit during attack), set clean fallback $i_H = i_{\text{mem}}$; in Steps 6--7, apply $u_{\text{fol}}$ along $\partial O$ but \textbf{skip Step 7} (do not leave wall) until $\mathcal{A}_{\text{drop}}$. \\ \bottomrule
+\end{tabular}
+\vspace{-0.8em}
+\end{table}
+
+\section{Theoretical Guarantees and Resonance Trap}
+
+\begin{theorem}[Trajectory and Convergence Preservation]
+\label{thm:cautious}
+Under Assumption~\ref{assump:discontinuity} with $\eta_{\text{drop}} \le \eta_{\text{spike}}$ and $T_{\text{off}} > N_{\text{confirm}}$:
+(i) after removing paused steps, the active spatial trajectory and memory states of the Cautious robot are identical step-by-step to the benign ($u \equiv 0$) I-Bug execution; and
+(ii) whenever benign I-Bug reaches the target in $N_{\text{ideal}} < \infty$ steps \cite{taylor2014intensity}, the Cautious robot reaches the target in at most
+\begin{equation}
+    N_{\text{cautious}} \le N_{\text{ideal}} + \left\lceil \frac{N_{\text{ideal}}}{T_{\text{off}} - N_{\text{confirm}}} \right\rceil (T_{\text{on}} + N_{\text{confirm}})
+    \label{eq:bound}
+\end{equation}
+total steps.
+\end{theorem}
+
+\begin{proof}[Proof Idea]
+By Assumption~\ref{assump:discontinuity}, every attack onset ($0 \to 1$) triggers $\mathcal{A}_{\text{spike}}$ before the robot moves or updates memory, locking its pose and internal state $(i_H, i_{\text{max}}, i_{\text{mem}})$. Every attack termination ($1 \to 0$) triggers $\mathcal{A}_{\text{drop}}$, and after $N_{\text{confirm}}$ stationary verification steps with $u(t)=0$, the robot resumes from the exact pre-attack state. Thus, during every step in which the Cautious robot actually moves, $u(t_k) = 0$ and $S(p, t_k) = m(p - p_t)$, making its active trajectory identical to benign I-Bug. Since each cycle provides at least $T_{\text{off}} - N_{\text{confirm}} \ge 1$ active steps at the cost of at most $T_{\text{on}} + N_{\text{confirm}}$ stationary steps, Eq.~\eqref{eq:bound} follows (full inductive proof and noise analysis are provided in our companion technical report).
+\end{proof}
+
+\begin{remark}[Scope of Guarantee]
+Theorem~\ref{thm:cautious} targets intermittent step-spoofing. Continuously active or slowly ramped (adiabatic) attacks whose rate stays below $\Delta I_{\max}$ can evade jump detection or stall a Cautious robot in \texttt{Paused} mode (denial of service, preserving safety but not liveness).
+\end{remark}
+
+\begin{proposition}[Inertial Resonance Trap]
+\label{prop:resonance}
+Freezing memory alone while continuing open-loop boundary motion $u_{\text{fol}}$ cannot guarantee universal convergence. Suppose the Inertial robot orbits an obstacle $O_k \in \mathcal{O}$ of perimeter $c_k$ \cite{taylor2009ibug} at effective speed $v_{\text{fol}} > 0$ with orbital period $T_{\text{orbit}} = c_k / (v_{\text{fol}}\Delta t)$. If $T_{\text{orbit}}$ synchronizes with a periodic adversary of period $T_{\text{cycle}} = T_{\text{on}} + T_{\text{off}}$ such that $T_{\text{orbit}} = q\,T_{\text{cycle}}$ ($q \in \mathbb{N}$), and the $T_{\text{on}}$-step blind window covers the boundary departure peak on $\partial O_k$ where $m(p - p_t) > i_H + \epsilon$, the robot will pass the departure point while peak detection is suspended on every revolution, trapping it in an infinite limit cycle.
+\end{proposition}
+
+\section{Large-Scale Empirical Evaluation}
+We evaluated all three strategies in a continuous 2D Julia simulator ($E \subset [0, 20]^2$, start $p_0 = (2, 1)$, tower $p_t = (18, 18)$, $R_{\text{reach}} = 0.5$, $r = \Delta s = 0.3$, $\delta s = 0.002$, horizon $N_{\max} = 2,000$). The spoofing tower $p_e$ ($\alpha_e = 1.0$, $\|p_e - p_0\|_2 > 6$, $\|p_e - p_t\|_2 > 8$) operates with period $T_{\text{cycle}} = 40$ ($T_{\text{on}} = 10$, $T_{\text{off}} = 30$, starting at step $20$). Across $N = 1,000,000$ randomized mazes (10--16 overlapping rectangular walls), we ran paired trials of all three strategies plus a benign ($u \equiv 0$) reference (where all three strategies produce identical paths and zero false positives), recording step counts $N_j$ and the horizon-capped mean $\bar{N}_{\text{capped}} = \frac{1}{N}\sum_{j=1}^N \min(N_j, N_{\max})$.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\vspace{-0.3em}
+\caption{Paired Evaluation ($10^6$ Runs; Step Stats on Succ.\ vs.\ Capped All)}
+\label{tab:results}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Strategy} & \textbf{Success ($95\%$ CI)} & \textbf{Mean (Succ.)} & \textbf{Med.\ [IQR] (Succ.)} & \textbf{$\bar{N}_{\text{capped}}$} \\ \midrule
+\textit{Benign I-Bug (no attack)} & \textit{$100.00\%$} & \textit{$132.6$} & \textit{$126.0$ $[108,\, 150]$} & \textit{$132.6$} \\ \midrule
+Naive \cite{taylor2014intensity} & $54.68\% \pm 0.10\%$  & $199.3$ & $153.0$ $[121,\, 205]$ & $1015.4$ \\
+Cautious & $\mathbf{100.00\%}$ ($[99.9996, 100]$) & $193.0$ & $178.0$ $[160,\, 215]$ & $193.0$ \\
+Inertial & $99.61\% \pm 0.01\%$  & $\mathbf{153.4}$ & $\mathbf{135.0}$ $[115,\, 168]$ & $\mathbf{160.6}$ \\ \bottomrule
+\end{tabular}%
+}
+\vspace{-0.8em}
+\end{table}
+
+\begin{figure}[htbp]
+    \vspace{-0.2em}
+    \centering
+    \includegraphics[width=0.49\linewidth]{success_rates.png}\hfill
+    \includegraphics[width=0.49\linewidth]{steps_distribution.png}
+    \caption{Left: Success rates across $10^6$ mazes. Right: Step-count distribution for successful runs (Cautious max: $578$ steps; Inertial reduces median steps by $24.2\%$).}
+    \label{fig:stats}
+    \vspace{-0.6em}
+\end{figure}
+
+\noindent\textbf{Results and Conclusion.}
+Table~\ref{tab:results} and Figs.~\ref{fig:stats}--\ref{fig:trap} highlight three key findings:
+(1) Standard \textit{Naive} I-Bug fails in $45.32\%$ of mazes due to gradient deflection and hit-threshold poisoning ($i_H = 1.230$ in Fig.~\ref{fig:trap}).
+(2) \textit{Cautious} achieves a $100.00\%$ success rate ($10^6 / 10^6$ runs, max $578$ steps), matching benign I-Bug on every maze and confirming Theorem~\ref{thm:cautious} with a mean pausing overhead of $60.4$ steps ($+45.6\%$).
+(3) \textit{Inertial} cuts mean completion steps by $20.5\%$ ($153.4$ vs.\ $193.0$; and by $16.8\%$ in $\bar{N}_{\text{capped}}$), but fails in $0.39\%$ ($3,877$) of runs due to the cyclic synchronization trap of Proposition~\ref{prop:resonance} (Fig.~\ref{fig:trap}), demonstrating a clear trade-off between provable safety and open-loop speed.
+
+\newpage
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.88\linewidth]{simulation_trap.png}
+    \caption{Representative double-failure maze: Naive (cyan, $i_H = 1.230$) is threshold-poisoned on the central L-obstacle; Inertial (green, $i_H = 0.167$) enters a phase-locked resonance loop on the upper-right wall; Cautious (orange) pauses during spoofing bursts and reaches the target in $137$ steps.}
+    \label{fig:trap}
+    \vspace{-0.4em}
+\end{figure}
+
+\begin{thebibliography}{8}
+\footnotesize
+\setlength{\itemsep}{0pt}
+\bibitem{lumelsky1987path}
+V.~J. Lumelsky and A.~A. Stepanov, ``Path-planning strategies for a point mobile automaton moving amidst unknown obstacles of arbitrary shape,'' \textit{Algorithmica}, vol.~2, no.~1, pp.~403--430, 1987.
+
+\bibitem{kamon1998tangentbug}
+I.~Kamon, E.~Rimon, and E.~Rivlin, ``TangentBug: A range-sensor-based navigation algorithm,'' \textit{Int. J. Robot. Res.}, vol.~17, no.~9, pp.~934--953, 1998.
+
+\bibitem{taylor2009ibug}
+K.~Taylor and S.~M. LaValle, ``I-Bug: An intensity-based bug algorithm,'' in \textit{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2009, pp.~3981--3986.
+
+\bibitem{taylor2014intensity}
+K.~Taylor and S.~M. LaValle, ``Intensity-based navigation with global guarantees,'' \textit{Auton. Robots}, vol.~36, no.~4, pp.~349--364, 2014.
+
+\bibitem{kerns2014unmanned}
+A.~J. Kerns, D.~P. Shepard, J.~A. Bhatti, and T.~E. Humphreys, ``Unmanned aircraft capture and control via GPS spoofing,'' \textit{J. Field Robot.}, vol.~31, no.~4, pp.~617--636, 2014.
+
+\bibitem{psiaki2016gnss}
+M.~L. Psiaki and T.~E. Humphreys, ``GNSS spoofing and detection,'' \textit{Proc. IEEE}, vol.~104, no.~6, pp.~1258--1270, 2016.
+
+\bibitem{giraldo2018survey}
+J.~Giraldo \textit{et al.}, ``A survey of physics-based attack detection in cyber-physical systems,'' \textit{ACM Comput. Surv.}, vol.~51, no.~4, Art.~no.~76, pp.~1--36, 2018.
+
+\bibitem{basseville1993detection}
+M.~Basseville and I.~V. Nikiforov, \textit{Detection of Abrupt Changes: Theory and Application}. Englewood Cliffs, NJ, USA: Prentice Hall, 1993.
+\end{thebibliography}
+
+\end{document}

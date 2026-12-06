@@ -6,6 +6,14 @@
 
 ---
 
+<p align="center">
+  <img src="docs/figures/simulation_trap_anim.gif" alt="Resilient I-Bug Navigation under Intermittent Signal Spoofing" width="600" />
+  <br />
+  <em>Live side-by-side simulation: Standard Naive I-Bug (blue) gets deflected and trapped by the intermittent spoofer, while Cautious I-Bug (orange) detects the spoofing burst via our kinematics-based anomaly filter and reaches the target reliably.</em>
+</p>
+
+---
+
 ## 1. Abstract & Project Overview
 
 This repository provides the official implementation, empirical data analysis, and manuscripts for the study of minimalist intensity-based bug navigation (**I-Bug**) under **intermittent additive signal spoofing**:
@@ -55,6 +63,12 @@ Evaluated across $1,000,000$ procedurally generated random obstacle mazes in pai
 | **Inertial** (Proposed) | 99.61% ± 0.01% (3,877 fails) | **153.4** (-20.5%) | **135.0** [115, 168] | **160.6** (-16.8%) |
 
 *Note: In the absence of an adversary ($u(t) \equiv 0$), the anomaly filter experiences exactly zero false positives (0 FP), and all three strategies produce identical trajectories ($100.00\%$ success rate, $132.6$ average steps).*
+
+### Multi-Scenario Sensitivity Analysis
+
+<p align="center">
+  <img src="docs/figures/sensitivity_analysis.png" alt="Multi-Scenario Sensitivity Analysis" width="900" />
+</p>
 
 ---
 
