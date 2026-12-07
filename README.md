@@ -2,7 +2,8 @@
 
 **Authors:** Tsuriel Vizel & Avraham Guez  
 **Supervisor:** Dr. Andrey Zhitnikov  
-*Faculty of Computer Science, Technion – Israel Institute of Technology*
+*Faculty of Computer Science, Technion – Israel Institute of Technology*  
+**Venue:** Presented at the Doctoral Symposium (PhD Session), International Symposium on Cyber Security, Cryptology, and Machine Learning (CSCML), Ben-Gurion University of the Negev (Dec 2026) | *B.Sc. Research Project (Grade: 100)*
 
 ---
 
